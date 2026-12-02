@@ -1,0 +1,173 @@
+{
+  "checkpoint_sha256": "84252496753c1e445a606812bf275cd38082627be3455aef47585a93d0f946a1",
+  "dictionary_words": 126052,
+  "dictionary_entries": 135166,
+  "eligible_words": 124925,
+  "eligible_with_alternates": 8385,
+  "train_count": 36087,
+  "validation_count": 4009,
+  "disjoint_test_pool": 84829,
+  "vocab_sizes": [
+    31,
+    44
+  ],
+  "data": {
+    "baseline_examples": 40000,
+    "incoming_examples": 96,
+    "new_examples": 96,
+    "corrected_examples": 0,
+    "total_examples": 40096,
+    "baseline_word_length_histogram": {
+      "1-4": 2721,
+      "5-8": 25664,
+      "9-12": 10586,
+      "13+": 1029
+    },
+    "incoming_word_length_histogram": {
+      "1-4": 8,
+      "5-8": 59,
+      "9-12": 29,
+      "13+": 0
+    },
+    "baseline_phone_count_histogram": {
+      "1-4": 7531,
+      "5-8": 26657,
+      "9-12": 5436,
+      "13+": 376
+    },
+    "incoming_phone_count_histogram": {
+      "1-4": 17,
+      "5-8": 67,
+      "9-12": 12,
+      "13+": 0
+    },
+    "incoming_word_count": 96
+  },
+  "baseline_tuning": [
+    {
+      "ngrams": [
+        2,
+        4
+      ],
+      "words": 1024,
+      "exact_matches": 33,
+      "exact_accuracy": 0.0322265625,
+      "symbol_edits": 3335,
+      "reference_symbols": 8078,
+      "symbol_error_rate": 0.4128497152760584
+    },
+    {
+      "ngrams": [
+        2,
+        5
+      ],
+      "words": 1024,
+      "exact_matches": 28,
+      "exact_accuracy": 0.02734375,
+      "symbol_edits": 3365,
+      "reference_symbols": 8078,
+      "symbol_error_rate": 0.41656350581827184
+    },
+    {
+      "ngrams": [
+        3,
+        5
+      ],
+      "words": 1024,
+      "exact_matches": 27,
+      "exact_accuracy": 0.0263671875,
+      "symbol_edits": 3376,
+      "reference_symbols": 8078,
+      "symbol_error_rate": 0.41792522901708345
+    }
+  ],
+  "selected_ngrams": [
+    2,
+    4
+  ],
+  "validation_lstm_256": {
+    "words": 256,
+    "exact_matches": 119,
+    "exact_accuracy": 0.46484375,
+    "symbol_edits": 432,
+    "reference_symbols": 1969,
+    "symbol_error_rate": 0.21940071102082276
+  },
+  "test_lstm": {
+    "words": 1024,
+    "exact_matches": 411,
+    "exact_accuracy": 0.4013671875,
+    "symbol_edits": 1955,
+    "reference_symbols": 8166,
+    "symbol_error_rate": 0.23940729855498408
+  },
+  "test_nearest_neighbour": {
+    "words": 1024,
+    "exact_matches": 25,
+    "exact_accuracy": 0.0244140625,
+    "symbol_edits": 3318,
+    "reference_symbols": 8166,
+    "symbol_error_rate": 0.40631888317413667
+  },
+  "test_by_word_length": {
+    "9+": {
+      "lstm": {
+        "words": 332,
+        "exact_matches": 69,
+        "exact_accuracy": 0.20783132530120482,
+        "symbol_edits": 1049,
+        "reference_symbols": 3498,
+        "symbol_error_rate": 0.2998856489422527
+      },
+      "nearest_neighbour": {
+        "words": 332,
+        "exact_matches": 8,
+        "exact_accuracy": 0.024096385542168676,
+        "symbol_edits": 1352,
+        "reference_symbols": 3498,
+        "symbol_error_rate": 0.3865065751858205
+      }
+    },
+    "5\u20138": {
+      "lstm": {
+        "words": 613,
+        "exact_matches": 294,
+        "exact_accuracy": 0.4796084828711256,
+        "symbol_edits": 841,
+        "reference_symbols": 4299,
+        "symbol_error_rate": 0.19562688997441266
+      },
+      "nearest_neighbour": {
+        "words": 613,
+        "exact_matches": 11,
+        "exact_accuracy": 0.01794453507340946,
+        "symbol_edits": 1777,
+        "reference_symbols": 4299,
+        "symbol_error_rate": 0.4133519423121656
+      }
+    },
+    "1\u20134": {
+      "lstm": {
+        "words": 79,
+        "exact_matches": 48,
+        "exact_accuracy": 0.6075949367088608,
+        "symbol_edits": 65,
+        "reference_symbols": 369,
+        "symbol_error_rate": 0.17615176151761516
+      },
+      "nearest_neighbour": {
+        "words": 79,
+        "exact_matches": 6,
+        "exact_accuracy": 0.0759493670886076,
+        "symbol_edits": 189,
+        "reference_symbols": 369,
+        "symbol_error_rate": 0.5121951219512195
+      }
+    }
+  },
+  "versions": {
+    "keras": "3.15.1",
+    "torch": "2.14.0+cpu",
+    "numpy": "2.4.6"
+  }
+}

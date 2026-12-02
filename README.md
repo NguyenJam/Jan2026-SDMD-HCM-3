@@ -1,6 +1,6 @@
-# Audio Generation Project: Retraining and Monitoring
+# Audio Generation Project
 
-This project updates a grapheme-to-phoneme model from pronunciation data and produces a short speech sample. A GitHub Actions workflow validates updates, checks for distribution drift, retrains the model when triggered, records evaluation results, and uploads the run outputs.
+The project trains a grapheme-to-phoneme model on CMUdict and uses Kokoro-82M to turn pronunciations into speech. GitHub Actions validates new pronunciation data, checks for drift, retrains the model, and uploads the model, metrics, monitoring reports, and audio.
 
 ## Project files
 
@@ -20,23 +20,25 @@ word,pronunciation
 example,IH0 G Z AE1 M P AH0 L
 ```
 
-Push a valid update to `data/new_data.csv`. The workflow rejects malformed rows before training. New words are included in training; the existing validation split is retained for comparison.
+Push a valid update to `data/new_data.csv`. The workflow rejects malformed rows before training. It assigns accepted update words to training and selects validation spellings from the remaining data using a fixed seed. Changing the data can change the validation set.
 
 ## Workflow runs
 
-The workflow starts on:
+The Task 3 workflow defines three triggers.
 
-- A push to `main` that changes project code, dependencies, DVC configuration, or `data/new_data.csv`.
-- Its weekly schedule.
+- A push to `main` or `feat/task3-retraining-monitoring` that changes one of the tracked project paths, including `data/new_data.csv`.
+- A weekly schedule at 09:17 ICT on Mondays. Scheduled runs use the workflow on the default branch.
 - A manual run with either `retrain` or `monitor` selected.
 
-A run checks word-length and phone-count distributions using the Population Stability Index. A score at or above `0.20` triggers retraining. Scheduled runs and the default manual option run the full pipeline. A manual monitoring-only run updates monitoring records when the preflight check does not request retraining.
+A run checks word-length and phone-count distributions using the Population Stability Index. A score of `0.20` or higher, or a missing baseline, calls for retraining. Push, scheduled and manual `retrain` events run the full pipeline. Manual `monitor` refreshes the monitoring records when retraining is unnecessary.
+
+[Actions run #11](https://github.com/NguyenJam/Jan2026-SDMD-HCM-3/actions/runs/45796304384) shows a successful push-triggered run on the Task 3 branch, including DVC restore and push. The [final model comparison](report-evidence/README.md) contains the evaluator, results and prediction records for the separate held-out test. The [CMUdict data engineering handover](https://github.com/NguyenJam/Jan2026-SDMD-HCM-3/pull/1) is on `main`.
 
 ## DVC storage setup
 
-The DVC remote is configured for the DagsHub storage endpoint associated with this project. To enable remote pull and push, link the repository in DagsHub and add a repository Actions secret named `DAGSHUB_TOKEN`. The workflow uses this secret for the remote credentials; the token is not stored in the source files. Without the secret, the workflow still trains and uploads its run files as an Actions artifact, while DVC remote synchronization is skipped.
+The workflow uses the repository’s `DAGSHUB_TOKEN` Actions secret to pull and push outputs to the configured DagsHub DVC remote.
 
-DVC records pipeline stage hashes in `dvc.lock`. Include that lock file in the repository after the first successful `dvc repro` so a later run can restore the matching cached model and monitoring outputs before processing new changes.
+DVC records pipeline stage hashes in `dvc.lock`. Later runs can use the lockfile to restore matching cached files before processing an update.
 
 ## Run locally
 

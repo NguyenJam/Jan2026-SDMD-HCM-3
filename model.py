@@ -7,24 +7,17 @@ import json
 import os
 import random
 import re
+import subprocess
 import sys
 import time
+from importlib.metadata import version
 from pathlib import Path
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
 
 import cmudict
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
-import soundfile as sf
-import tensorflow as tf
-import torch
-from tensorflow import keras
-from tensorflow.keras import layers
-from kokoro import KPipeline
 
 
 ROOT = Path(__file__).resolve().parent
@@ -184,6 +177,9 @@ def build_arrays(
 
 
 def build_g2p_models(character_vocab_size: int, phone_vocab_size: int):
+    from tensorflow import keras
+    from tensorflow.keras import layers
+
     encoder_tokens = keras.Input(shape=(MAX_WORD_LENGTH,), dtype="int32", name="graphemes")
     encoder_embedding = layers.Embedding(character_vocab_size, 48, mask_zero=True, name="grapheme_embedding")
     encoder_lstm = layers.LSTM(LATENT_SIZE, return_state=True, name="encoder_lstm")
@@ -275,9 +271,58 @@ def expand_for_pronunciation(text: str) -> list[str]:
     return words
 
 
+def parse_variant(value: str) -> tuple[str, int]:
+    word, separator, number = value.partition("=")
+    if not separator or not re.fullmatch(r"[a-zA-Z']+", word) or not number.isdecimal():
+        raise argparse.ArgumentTypeError("Use WORD=NUMBER, for example read=2.")
+    index = int(number)
+    if index < 1:
+        raise argparse.ArgumentTypeError("Variant numbers start at 1.")
+    return word.lower(), index
+
+
+def pronunciation_choices(
+    text: str, variants: list[tuple[str, int]], allow_model_predictions: bool,
+) -> dict:
+    words = dict.fromkeys(token for token in expand_for_pronunciation(text) if token not in PUNCTUATION)
+    if not words:
+        raise ValueError("Enter at least one English word.")
+    selected = dict(variants)
+    if len(selected) != len(variants):
+        raise ValueError("Choose at most one pronunciation per word.")
+    unused = selected.keys() - words.keys()
+    if unused:
+        raise ValueError(f"Variant word absent from the input: {', '.join(sorted(unused))}.")
+
+    dictionary = cmudict.dict()
+    choices = {}
+    unsupported = []
+    for word in words:
+        entries = dictionary.get(word, [])
+        index = selected.get(word, 1)
+        if word in selected and index > len(entries):
+            raise ValueError(f"{word!r} has {len(entries)} dictionary pronunciations.")
+        phones = entries[index - 1] if entries else None
+        if phones is None:
+            unsupported.append(word)
+        choices[word] = {
+            "variants": entries,
+            "selected_variant": index if entries else None,
+            "selected_arpabet": phones,
+            "source": "dictionary" if entries else "model prediction",
+        }
+    if unsupported:
+        names = ", ".join(unsupported)
+        if not allow_model_predictions:
+            raise ValueError(f"Unsupported word(s): {names}. No audio generated.")
+        print(f"Using unverified model pronunciations for: {names}", file=sys.stderr)
+    return choices
+
+
 def phonemize_text(
     text: str, encoder_model, decoder_model,
     character_vocab: dict[str, int], phone_vocab: dict[str, int],
+    *, choices: dict | None = None,
 ) -> tuple[str, dict[str, int]]:
     tokens = expand_for_pronunciation(text)
     word_tokens = [token for token in tokens if token not in PUNCTUATION]
@@ -287,7 +332,7 @@ def phonemize_text(
     pronunciation_iter = iter(model_pronunciations)
     output: list[str] = []
     usage = {"model_predictions_used": 0, "dictionary_corrections": 0, "out_of_dictionary_words": 0}
-    dictionary = cmudict.dict()
+    dictionary = cmudict.dict() if choices is None else None
     for token in tokens:
         if token in PUNCTUATION:
             while output and output[-1] == " ":
@@ -296,8 +341,12 @@ def phonemize_text(
             output.append(" ")
         else:
             model_phone = next(pronunciation_iter)
-            entries = dictionary.get(token)
-            reference = cmu_pronunciation_to_ipa(entries[0]) if entries else None
+            if choices is None:
+                entries = dictionary.get(token)
+                phones = entries[0] if entries else None
+            else:
+                phones = choices[token]["selected_arpabet"]
+            reference = cmu_pronunciation_to_ipa(phones) if phones else None
             if reference is not None and model_phone != reference:
                 chosen = reference
                 usage["dictionary_corrections"] += 1
@@ -312,6 +361,9 @@ def phonemize_text(
 
 
 def train_g2p(output_dir: Path, update_data_path: Path = DEFAULT_UPDATE_DATA):
+    import tensorflow as tf
+    from tensorflow import keras
+
     random.seed(SEED)
     np.random.seed(SEED)
     tf.keras.utils.set_random_seed(SEED)
@@ -418,6 +470,11 @@ def train_g2p(output_dir: Path, update_data_path: Path = DEFAULT_UPDATE_DATA):
 
 
 def plot_training(history, output_path: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     plt.figure(figsize=(7.2, 4.3))
     epochs = range(1, len(history.history["loss"]) + 1)
     plt.plot(epochs, history.history["loss"], marker="o", label="Training loss", color="#4361a8")
@@ -438,6 +495,10 @@ def plot_training(history, output_path: Path) -> None:
 
 def generate_audio(text: str, output_path: Path, voice: str, speed: float,
                    ipa_text: str, phoneme_usage: dict[str, int]) -> dict:
+    import soundfile as sf
+    import torch
+    from kokoro import KPipeline
+
     torch.set_num_threads(2)
     pipeline = KPipeline(lang_code="a", device="cpu")
     audio_parts = []
@@ -503,6 +564,29 @@ def write_metrics(output_dir: Path, training_metrics: dict, audio_metrics: dict)
     )
 
 
+def version_details() -> dict:
+    revision = os.environ.get("GITHUB_SHA")
+    if not revision:
+        try:
+            revision = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL,
+            ).strip()
+        except (OSError, subprocess.CalledProcessError):
+            revision = "unavailable"
+    with cmudict.dict_stream() as dictionary:
+        dictionary_sha = hashlib.file_digest(dictionary, "sha256").hexdigest()
+    phone_mapping = json.dumps(
+        {"phones": CMU_TO_IPA, "vowels": sorted(VOWELS)}, sort_keys=True, ensure_ascii=False,
+    )
+    return {
+        "code_revision": revision,
+        "cmudict_version": cmudict.__version__,
+        "cmudict_sha256": dictionary_sha,
+        "phone_mapping_sha256": hashlib.sha256(phone_mapping.encode("utf-8")).hexdigest(),
+        "kokoro_version": version("kokoro"),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Train a CMUdict G2P model and generate a speech sample.")
     parser.add_argument("--text", help="Text to speak; defaults to the project introduction")
@@ -511,19 +595,29 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, default=ROOT / "artifacts")
     parser.add_argument("--input-data", type=Path, default=DEFAULT_UPDATE_DATA,
                         help="Prepared CSV with word and CMU ARPAbet pronunciation columns")
+    parser.add_argument("--variant", type=parse_variant, action="append", default=[],
+                        metavar="WORD=NUMBER", help="Select a listed pronunciation")
+    parser.add_argument("--inspect", action="store_true",
+                        help="Show dictionary pronunciations without training or generating audio")
+    parser.add_argument("--allow-model-predictions", action="store_true",
+                        help="Allow unverified pronunciation predictions for unsupported words")
     args = parser.parse_args()
 
     try:
         if args.speed <= 0:
             raise ValueError("--speed must be greater than zero.")
-        text = (args.text or DEMO_TEXT.read_text(encoding="utf-8")).strip()
+        text = (DEMO_TEXT.read_text(encoding="utf-8") if args.text is None else args.text).strip()
         if not text:
             raise ValueError("The text to speak is empty.")
+        choices = pronunciation_choices(text, args.variant, args.allow_model_predictions)
+        if args.inspect:
+            print(json.dumps(choices, indent=2))
+            return 0
 
         (training_model, encoder_model, decoder_model, character_vocab,
          phone_vocab, training_metrics) = train_g2p(args.output_dir, args.input_data)
         ipa_text, phoneme_usage = phonemize_text(
-            text, encoder_model, decoder_model, character_vocab, phone_vocab
+            text, encoder_model, decoder_model, character_vocab, phone_vocab, choices=choices,
         )
         if not ipa_text:
             raise RuntimeError("The trained grapheme-to-phoneme model returned no pronunciation.")
@@ -532,6 +626,8 @@ def main() -> int:
             text, args.output_dir / "audio_generation_demo.wav", args.voice, args.speed,
             ipa_text, phoneme_usage,
         )
+        audio_metrics["pronunciation_choices"] = choices
+        audio_metrics.update(version_details())
         write_metrics(args.output_dir, training_metrics, audio_metrics)
         print(f"Training plot written to {args.output_dir / 'model_results.png'}")
         print(f"Trained G2P model written to {args.output_dir / 'g2p_model.keras'}")

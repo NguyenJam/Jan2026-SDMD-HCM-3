@@ -91,6 +91,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.run_mode == 'monitor' && steps.preflight.outputs.drift_detected != 'true'
         run: python monitor.py --mode post-train
 
+      - name: Record installed dependency versions
+        run: |
+          mkdir -p artifacts
+          python -m pip freeze > artifacts/training-environment.txt
+
       - name: Push model, data, and monitoring outputs to DVC storage
         id: dvc_push
         if: env.DAGSHUB_TOKEN != ''

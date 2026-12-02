@@ -49,3 +49,20 @@ dvc repro
 ```
 
 The default demo text is stored in `data/demo_text.txt`. The generated outputs are written to `artifacts/`, with monitoring reports and any alerts written under `monitoring/`.
+
+## Pronunciation demo
+
+Inspect the dictionary phones and available pronunciations before synthesis.
+
+```bash
+python model.py --text "read" --inspect
+python model.py --text "read" --variant read=2 --output-dir artifacts/alternate
+```
+
+`--variant` uses the one-based list shown by `--inspect`. The generated `run.json` records the selected ARPAbet phones, the dictionary and mapping checksums, the code revision, and the Kokoro package and voice. The training artifact includes `training-environment.txt` with the installed dependency versions. For an unsupported word, the command names the word and exits before training or writing a WAV. Use `--allow-model-predictions` to try the trained model's unverified pronunciation for those words.
+
+The project uses the `cmudict` package for training and synthesis. The [data engineering handover](data_engineering/README.md) verifies a separately pinned CMUdict 0.7b snapshot. The [Actions pronunciation checks](.github/workflows/checks.yml) run the parser tests, the pronunciation regression tests and a Kokoro WAV smoke test.
+
+## Design decisions
+
+Use dictionary pronunciations when available, with explicit selection for alternate forms. Use the LSTM for experimental out-of-dictionary predictions, and Kokoro for speech rendering. Track training inputs and outputs with DVC and keep the retraining and pronunciation checks in separate workflows. The [evaluation record](report-evidence/README.md) documents the model comparison and its data split.
